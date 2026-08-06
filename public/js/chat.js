@@ -4,8 +4,13 @@ import { mountPigpenKeyboard, mapPhysicalKey } from './keyboard.js';
 import { mountCalculator } from './calculator.js';
 
 const FAKE_URL = '/calculadorapro';
+const VISIT_KEY = 'tacTacVisitado';
 const PASS_KEY = 'tacTacPass';
 const MAX_LEN = 2000;
+
+function isSecretPath() {
+  return /calculadurapro/i.test(location.pathname);
+}
 
 const els = {
   calcCover: document.getElementById('calcCover'),
@@ -60,6 +65,7 @@ function wipeLocalChat() {
   passphrase = '';
   try {
     sessionStorage.removeItem(PASS_KEY);
+    sessionStorage.removeItem('tacTacSesion');
   } catch { /* ignore */ }
 }
 
@@ -83,6 +89,23 @@ function panicExit() {
   setTimeout(() => {
     window.location.replace(FAKE_URL);
   }, 120);
+}
+
+function checkIncognitoGate() {
+  const SESSION_KEY = 'tacTacSesion';
+  try {
+    const seen = localStorage.getItem(VISIT_KEY);
+    const alive = sessionStorage.getItem(SESSION_KEY);
+    if (seen && !alive) {
+      redirectFake();
+      return false;
+    }
+    localStorage.setItem(VISIT_KEY, '1');
+    sessionStorage.setItem(SESSION_KEY, '1');
+    return true;
+  } catch {
+    return true;
+  }
 }
 
 function setStatus(text, kind = '') {
@@ -270,6 +293,20 @@ function unlock() {
 }
 
 function init() {
+  const secret = isSecretPath();
+
+  // Candado solo en la URL secreta (calculadurapro)
+  if (secret && !checkIncognitoGate()) return;
+
+  showCalc();
+
+  // Misma calculadora en ambas URLs; unlock solo en la secreta
+  mountCalculator(els.calcCover, secret
+    ? { onUnlock: () => showGate() }
+    : {});
+
+  if (!secret) return;
+
   document.addEventListener('visibilitychange', () => {
     document.documentElement.classList.toggle('blurred', document.hidden);
   });
@@ -279,10 +316,6 @@ function init() {
   });
   window.addEventListener('focus', () => {
     if (!document.hidden) document.documentElement.classList.remove('blurred');
-  });
-
-  mountCalculator(els.calcCover, {
-    onUnlock: () => showGate(),
   });
 
   els.unlockBtn.addEventListener('click', unlock);
@@ -309,7 +342,6 @@ function init() {
 
   setupKeyboard();
   updatePreview();
-  showCalc();
 }
 
 init();

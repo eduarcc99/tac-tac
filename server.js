@@ -8,7 +8,6 @@ const PORT = process.env.PORT || 3000;
 const TTL_MS = 5 * 60 * 1000;
 const MAX_MESSAGES = 200;
 const MAX_PAYLOAD = 8_000;
-const PUBLIC_DIR = path.join(__dirname, 'public');
 
 const app = express();
 const server = http.createServer(app);
@@ -19,21 +18,19 @@ const messages = [];
 
 app.disable('x-powered-by');
 
-function sendHtml(res, name) {
+const shellFile = path.join(__dirname, 'public', 'shell.html');
+
+function sendShell(_req, res) {
   res.setHeader('Cache-Control', 'no-store');
-  res.sendFile(path.join(PUBLIC_DIR, name));
+  res.sendFile(shellFile);
 }
 
-// Rutas HTML primero (mismas páginas; solo cambia la URL)
-app.get(['/', '/calculadorapro', '/calculadorapro.html'], (_req, res) => {
-  sendHtml(res, 'calculadorapro.html');
-});
+// Rutas gemelas primero (misma página; solo cambia la letra o/u)
+app.get('/calculadorapro', sendShell);
+app.get('/calculadurapro', sendShell);
 
-app.get(['/calculadurapro', '/calculadurapro.html'], (_req, res) => {
-  sendHtml(res, 'calculadurapro.html');
-});
-
-app.use(express.static(PUBLIC_DIR, {
+app.use(express.static(path.join(__dirname, 'public'), {
+  extensions: ['html'],
   setHeaders(res) {
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('Referrer-Policy', 'no-referrer');
@@ -41,9 +38,7 @@ app.use(express.static(PUBLIC_DIR, {
   },
 }));
 
-app.get('*', (_req, res) => {
-  sendHtml(res, 'calculadorapro.html');
-});
+app.get('*', sendShell);
 
 function pruneExpired() {
   const now = Date.now();
