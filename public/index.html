@@ -1,0 +1,19 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="robots" content="noindex, nofollow" />
+  <title>Calc</title>
+  <link rel="stylesheet" href="/css/style.css" />
+</head>
+<body>
+  <main class="shell shell-calc">
+    <section id="calcCover"></section>
+  </main>
+  <script type="module">
+    import { mountCalculator } from '/js/calculator.js';
+    mountCalculator(document.getElementById('calcCover'));
+  </script>
+</body>
+</html>

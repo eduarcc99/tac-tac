@@ -1,0 +1,224 @@
+===========================================
+  CHAT ULTRA SECRETO - PLAN DE ACCIÓN (v2)
+  (Resumen ejecutivo con doble URL y modo incógnito)
+===========================================
+
+📌 OBJETIVO PRINCIPAL
+Crear un chat para 2 personas (PC y móvil) que sea:
+- Ultra secreto (cifrado de punta a punta)
+- Sin rastro (los mensajes se borran de todos lados)
+- Con teclado loco (alfabeto inventado)
+- Que funcione en navegador web
+- Con doble URL y verificación de modo incógnito
+
+===========================================
+🔐 ARQUITECTURA DE SEGURIDAD (5 CAPAS)
+===========================================
+
+CAPA 1: TRANSPORTE
+- HTTPS (cifrado en tránsito)
+- WebSockets seguros (WSS)
+→ Nadie puede espiar mientras viaja
+
+CAPA 2: CIFRADO E2E (EXTREMO A EXTREMO)
+- AES-256-GCM (cifrado militar)
+- Se cifra en el navegador ANTES de enviar
+- El servidor SOLO ve datos cifrados
+- Clave compartida por fuera (WhatsApp/llamada/persona)
+
+CAPA 3: SIN PERSISTENCIA (SIN RASTRO)
+- NO hay base de datos
+- Los mensajes viven en la RAM del servidor
+- Se borran automáticamente a los 5 minutos
+- Reiniciar el servidor = TODO DESAPARECE
+
+CAPA 4: TECLADO LOCO (OFUSCACIÓN VISUAL)
+- Alfabeto inventado (ej: a→Δ, b→β, c→©)
+- Solo efecto visual para confundir a quien mira
+- El mensaje REAL viaja cifrado con AES
+
+CAPA 5: DOBLE URL + MODO INCÓGNITO (NUEVO)
+- URL pública (falsa): muestra contenido genérico o error.
+- URL real (secreta): se obtiene cambiando una letra de la pública.
+- Verificación en el cliente: si ya se visitó antes en esa sesión (localStorage), redirige a la falsa.
+- Solo carga el chat real si es la primera visita en esa ventana (típico de incógnito).
+- Esto añade una barrera adicional contra accesos no deseados.
+
+===========================================
+🛠️ TECNOLOGÍAS A UTILIZAR
+===========================================
+
+FRONTEND (PC y MÓVIL)
+→ HTML + CSS + JavaScript puro
+→ Funciona en cualquier navegador
+→ CryptoJS para cifrado
+
+BACKEND (SERVIDOR)
+→ Node.js + Express
+→ WebSockets (ws o Socket.io)
+→ Sin base de datos (solo RAM)
+
+DESPLIEGUE
+→ VPS (DigitalOcean/AWS) o servicio gratuito (Render, Railway)
+→ SSL con Let's Encrypt (HTTPS)
+→ PM2 para mantener el servidor activo
+
+===========================================
+🚫 LIMITACIONES (LO QUE NO SE PUEDE)
+===========================================
+
+❌ IMPOSIBLE PREVENIR CAPTURAS DE PANTALLA
+   → Siempre se puede usar otra cámara
+   → Solo se puede DETECTAR y DISUADIR
+
+❌ EL TECLADO LOCO NO ES CIFRADO REAL
+   → Es solo para despistar visualmente
+   → La seguridad REAL viene del AES
+
+❌ DEPENDE DE LA CLAVE COMPARTIDA
+   → Si alguien obtiene la clave, todo se descifra
+   → La clave debe compartirse por CANAL SEGURO
+
+❌ LA VERIFICACIÓN DE INCÓGNITO NO ES 100% FIABLE
+   → Se basa en localStorage, que puede ser manipulado
+   → Es una capa adicional, no la única defensa
+
+===========================================
+📋 PASOS PARA IMPLEMENTAR
+===========================================
+
+PASO 1: APRENDER LO BÁSICO
+- HTML/CSS/JS (2-3 días)
+- Node.js básico (2 días)
+- WebSockets (1 día)
+- Cifrado en JS (1 día)
+→ Total: ~1 semana (2-3 horas diarias)
+
+PASO 2: CONFIGURAR EL SERVIDOR
+- Crear server.js con Node.js + WebSockets
+- Almacenar mensajes en array en RAM
+- Temporizador de 5 minutos para borrar
+
+PASO 3: CREAR EL CLIENTE WEB
+- Dos páginas: una falsa (chat-publico) y una real (chat-privado)
+- En la real, incluir verificación de localStorage
+- Funciones de cifrado/descifrado AES
+- Función de alfabeto inventado
+- Auto-borrado local a los 5 min
+
+PASO 4: DESPLEGAR
+- Subir código al servidor
+- Configurar SSL (HTTPS)
+- Abrir puerto 3000 (o el que uses)
+- Compartir la URL real (con la letra cambiada) solo con tu amigo
+
+PASO 5: COMPARTIR CLAVE
+- La clave secreta (ej: "MiClave123!")
+- Se comparte por fuera del chat
+- Se configura en el código de cada uno
+
+===========================================
+📝 CÓDIGO ESENCIAL (RESUMEN)
+===========================================
+
+// ===== SERVIDOR (server.js) =====
+const WebSocket = require('ws');
+const wss = new WebSocket.Server({ port: 3000 });
+const mensajes = []; // RAM
+
+wss.on('connection', (ws) => {
+  mensajes.forEach(msg => ws.send(JSON.stringify(msg)));
+  ws.on('message', (data) => {
+    mensajes.push(data);
+    wss.clients.forEach(client => client.send(data));
+    setTimeout(() => mensajes.splice(0, 1), 5*60*1000);
+  });
+});
+
+// ===== CLIENTE (página real) =====
+// Verificar si ya visitó antes
+if (localStorage.getItem('chatSecretoVisitado')) {
+    window.location.href = 'https://tudominio.com/chat-publico'; // redirige a falsa
+} else {
+    localStorage.setItem('chatSecretoVisitado', 'true');
+    // Iniciar chat
+    const ws = new WebSocket('wss://tudominio.com:3000');
+    // ... resto del código de chat
+}
+
+// Cifrar/descifrar con AES
+const cifrado = CryptoJS.AES.encrypt(texto, CLAVE).toString();
+const descifrado = CryptoJS.AES.decrypt(data.texto, CLAVE).toString(CryptoJS.enc.Utf8);
+
+// Alfabeto inventado
+const ALFABETO = { 'a':'Δ', 'b':'β', 'c':'©' };
+function ofuscar(texto) { return texto.split('').map(c => ALFABETO[c] || c).join(''); }
+
+// Auto-borrado local
+setTimeout(() => mensaje.remove(), 5*60*1000);
+
+// Anti-captura básico
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) chat.style.filter = 'blur(10px)';
+});
+
+===========================================
+🎯 ENTREGABLES FINALES
+===========================================
+
+✅ Servidor funcionando 24/7 con HTTPS
+✅ Dos URLs: una falsa y una real (cambia una letra)
+✅ Verificación de primera visita (localStorage) en la real
+✅ Mensajes cifrados E2E con AES
+✅ Mensajes se borran a los 5 min (servidor + cliente)
+✅ Teclado con alfabeto inventado funcionando
+✅ Anti-captura básica (blur al cambiar pestaña)
+✅ Sin base de datos (sin rastro permanente)
+
+===========================================
+🚀 RECOMENDACIONES ADICIONALES
+===========================================
+
+1. Usar PM2 para que el servidor no se caiga
+2. Configurar firewall (solo abrir puerto 3000)
+3. No guardar logs del servidor
+4. Cambiar la clave secreta periódicamente
+5. Probar con conexiones desde diferentes redes
+6. Considerar Signal Protocol para nivel Snowden
+7. Compartir la URL real cambiando solo una letra (ej: /chat-publico → /chat-pwblico)
+8. Usar un token dinámico en la URL para mayor seguridad (opcional)
+
+===========================================
+📚 RECURSOS PARA APRENDER
+===========================================
+
+- FreeCodeCamp (HTML/CSS/JS) → GRATIS
+- "Node.js desde cero" (Fazt Code) → YouTube
+- Documentación de Socket.io → Web oficial
+- Web Crypto API → MDN Web Docs
+- Let's Encrypt → Certificados SSL gratis
+
+===========================================
+⏱️ TIEMPO ESTIMADO
+===========================================
+
+Aprendizaje: 1 semana
+Desarrollo: 3-5 días
+Pruebas: 2 días
+→ TOTAL: ~2 semanas para versión funcional
+
+===========================================
+💡 FRASE CLAVE
+===========================================
+
+"La seguridad es una cadena: 
+ - El cifrado protege el contenido
+ - El borrado protege el pasado
+ - El teclado loco protege las miradas curiosas
+ - Las dos URLs protegen el acceso
+ - El modo incógnito añade otra barrera
+ - La clave compartida es el eslabón más débil"
+
+===========================================
+  ¡A POR ELLO! 🚀🔐
+===========================================
