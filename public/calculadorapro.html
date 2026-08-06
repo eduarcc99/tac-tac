@@ -10,10 +10,46 @@
 <body>
   <main class="shell shell-calc">
     <section id="calcCover"></section>
+
+    <section id="gate" hidden>
+      <div class="panel gate-panel">
+        <label for="passInput">Código</label>
+        <input id="passInput" type="password" autocomplete="off" spellcheck="false" />
+        <div class="row">
+          <button type="button" id="unlockBtn">OK</button>
+          <button type="button" class="ghost" id="gateBackBtn">atrás</button>
+        </div>
+        <p class="gate-error" id="gateError"></p>
+      </div>
+    </section>
+
+    <section id="app" hidden>
+      <header class="topbar">
+        <div>
+          <h1>TAC<span>·</span>TAC</h1>
+          <div id="status">…</div>
+        </div>
+        <div class="controls">
+          <button type="button" class="ghost" id="leaveBtn">salir</button>
+        </div>
+      </header>
+
+      <div id="thread" class="thread" aria-live="polite"></div>
+
+      <form id="composer" class="composer">
+        <div class="compose-row">
+          <div id="preview" class="preview" role="textbox" aria-label="Mensaje"></div>
+          <button type="button" id="panicBtn" class="panic-btn" title="Pánico" aria-label="Botón de pánico">!</button>
+        </div>
+        <input type="hidden" id="text" value="" maxlength="2000" />
+        <div id="keyboard" class="pig-keyboard" aria-label="Teclado"></div>
+        <div class="composer-actions">
+          <button type="submit" id="sendBtn">enviar</button>
+        </div>
+      </form>
+    </section>
   </main>
-  <script type="module">
-    import { mountCalculator } from '/js/calculator.js';
-    mountCalculator(document.getElementById('calcCover'));
-  </script>
+
+  <script type="module" src="/js/chat.js"></script>
 </body>
 </html>

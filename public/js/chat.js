@@ -4,7 +4,6 @@ import { mountPigpenKeyboard, mapPhysicalKey } from './keyboard.js';
 import { mountCalculator } from './calculator.js';
 
 const FAKE_URL = '/calculadorapro';
-const VISIT_KEY = 'tacTacVisitado';
 const PASS_KEY = 'tacTacPass';
 const MAX_LEN = 2000;
 
@@ -61,7 +60,6 @@ function wipeLocalChat() {
   passphrase = '';
   try {
     sessionStorage.removeItem(PASS_KEY);
-    sessionStorage.removeItem('tacTacSesion');
   } catch { /* ignore */ }
 }
 
@@ -85,23 +83,6 @@ function panicExit() {
   setTimeout(() => {
     window.location.replace(FAKE_URL);
   }, 120);
-}
-
-function checkIncognitoGate() {
-  const SESSION_KEY = 'tacTacSesion';
-  try {
-    const seen = localStorage.getItem(VISIT_KEY);
-    const alive = sessionStorage.getItem(SESSION_KEY);
-    if (seen && !alive) {
-      redirectFake();
-      return false;
-    }
-    localStorage.setItem(VISIT_KEY, '1');
-    sessionStorage.setItem(SESSION_KEY, '1');
-    return true;
-  } catch {
-    return true;
-  }
 }
 
 function setStatus(text, kind = '') {
@@ -289,8 +270,6 @@ function unlock() {
 }
 
 function init() {
-  if (!checkIncognitoGate()) return;
-
   document.addEventListener('visibilitychange', () => {
     document.documentElement.classList.toggle('blurred', document.hidden);
   });

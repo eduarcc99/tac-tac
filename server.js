@@ -8,6 +8,7 @@ const PORT = process.env.PORT || 3000;
 const TTL_MS = 5 * 60 * 1000;
 const MAX_MESSAGES = 200;
 const MAX_PAYLOAD = 8_000;
+const PUBLIC_DIR = path.join(__dirname, 'public');
 
 const app = express();
 const server = http.createServer(app);
@@ -17,8 +18,22 @@ const wss = new WebSocketServer({ server, path: '/ws' });
 const messages = [];
 
 app.disable('x-powered-by');
-app.use(express.static(path.join(__dirname, 'public'), {
-  extensions: ['html'],
+
+function sendHtml(res, name) {
+  res.setHeader('Cache-Control', 'no-store');
+  res.sendFile(path.join(PUBLIC_DIR, name));
+}
+
+// Rutas HTML primero (mismas páginas; solo cambia la URL)
+app.get(['/', '/calculadorapro', '/calculadorapro.html'], (_req, res) => {
+  sendHtml(res, 'calculadorapro.html');
+});
+
+app.get(['/calculadurapro', '/calculadurapro.html'], (_req, res) => {
+  sendHtml(res, 'calculadurapro.html');
+});
+
+app.use(express.static(PUBLIC_DIR, {
   setHeaders(res) {
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('Referrer-Policy', 'no-referrer');
@@ -26,16 +41,8 @@ app.use(express.static(path.join(__dirname, 'public'), {
   },
 }));
 
-app.get('/calculadorapro', (_req, res) => {
-  res.sendFile(path.join(__dirname, 'public', 'calculadorapro.html'));
-});
-
-app.get('/calculadurapro', (_req, res) => {
-  res.sendFile(path.join(__dirname, 'public', 'calculadurapro.html'));
-});
-
 app.get('*', (_req, res) => {
-  res.sendFile(path.join(__dirname, 'public', 'index.html'));
+  sendHtml(res, 'calculadorapro.html');
 });
 
 function pruneExpired() {

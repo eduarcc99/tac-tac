@@ -4,16 +4,14 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <meta name="robots" content="noindex, nofollow" />
-  <title>Calc</title>
+  <title>CalcPro</title>
   <link rel="stylesheet" href="/css/style.css" />
+  <script>
+    // Misma cara pública
+    location.replace('/calculadorapro');
+  </script>
 </head>
 <body>
-  <main class="shell shell-calc">
-    <section id="calcCover"></section>
-  </main>
-  <script type="module">
-    import { mountCalculator } from '/js/calculator.js';
-    mountCalculator(document.getElementById('calcCover'));
-  </script>
+  <p style="font-family:sans-serif;padding:2rem;color:#555">Cargando…</p>
 </body>
 </html>
