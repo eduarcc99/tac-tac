@@ -394,6 +394,14 @@ button:disabled {
   color: var(--accent);
 }
 
+.status-row {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  flex-wrap: wrap;
+  margin-top: 0.15rem;
+}
+
 #status {
   font-size: 0.72rem;
   color: var(--muted);
@@ -405,6 +413,23 @@ button:disabled {
 
 #status[data-kind='warn'] {
   color: var(--warn);
+}
+
+.online-count {
+  font-size: 0.72rem;
+  color: var(--muted);
+  padding: 0.1rem 0.45rem;
+  border: 1px solid color-mix(in srgb, var(--line) 30%, transparent);
+  border-radius: 3px;
+}
+
+.online-count[data-alone='0'] {
+  color: var(--ok);
+  border-color: color-mix(in srgb, var(--ok) 45%, transparent);
+}
+
+.online-count[data-alone='1'] {
+  color: var(--muted);
 }
 
 .controls {
@@ -436,16 +461,35 @@ button:disabled {
 }
 
 .bubble {
+  --ink-line: color-mix(in srgb, var(--line) 55%, transparent);
   align-self: flex-start;
-  max-width: min(92%, 34rem);
-  background: var(--bubble);
-  border-left: 2px solid var(--accent-2);
+  max-width: min(88%, 32rem);
+  background: color-mix(in srgb, var(--ink) 4%, transparent);
+  border-left: 2px solid var(--ink-line);
   padding: 0.7rem 0.85rem 0.45rem;
   animation: pop 280ms cubic-bezier(0.2, 0.9, 0.2, 1) both;
 }
 
+/* Tintas sutiles por emisor (solo quien descifra las ve) */
+.bubble-ink-0 { --ink-line: color-mix(in srgb, #3d5a56 70%, var(--line)); }
+.bubble-ink-1 { --ink-line: color-mix(in srgb, #5a4a3d 70%, var(--line)); }
+.bubble-ink-2 { --ink-line: color-mix(in srgb, #4a3d5a 65%, var(--line)); }
+.bubble-ink-3 { --ink-line: color-mix(in srgb, #3d4a5a 70%, var(--line)); }
+.bubble-ink-4 { --ink-line: color-mix(in srgb, #4a5a3d 65%, var(--line)); }
+.bubble-ink-5 { --ink-line: color-mix(in srgb, #5a3d45 65%, var(--line)); }
+
+.bubble-mine {
+  align-self: flex-end;
+  background: color-mix(in srgb, var(--ink) 7%, transparent);
+  border-left: none;
+  border-right: 2px solid var(--ink-line);
+}
+
 .bubble-bad {
-  border-left-color: var(--warn);
+  --ink-line: var(--warn);
+  border-left: 2px solid var(--ink-line);
+  border-right: none;
+  align-self: flex-start;
 }
 
 @keyframes pop {
@@ -494,15 +538,38 @@ button:disabled {
   min-width: 0;
 }
 
-.panic-btn {
+.send-btn {
   flex: 0 0 auto;
   width: 3rem;
   min-height: 3.2rem;
   padding: 0;
   align-self: stretch;
+  background: var(--ink);
+  color: var(--paper);
+  font-size: 1.25rem;
+  font-weight: 700;
+  line-height: 1;
+  border-radius: var(--radius);
+}
+
+.send-btn:hover {
+  background: #000;
+}
+
+.send-btn:disabled {
+  opacity: 0.45;
+  transform: none;
+}
+
+.panic-btn {
+  flex: 0 0 auto;
+  width: 2.65rem;
+  min-height: 3.2rem;
+  padding: 0;
+  align-self: stretch;
   background: color-mix(in srgb, var(--warn) 88%, #12151a);
   color: #f3e8e4;
-  font-size: 1.15rem;
+  font-size: 1.05rem;
   line-height: 1;
   border-radius: var(--radius);
 }
@@ -520,6 +587,7 @@ button:disabled {
   flex-wrap: wrap;
   align-items: center;
   gap: 0;
+  cursor: text;
 }
 
 .preview.is-empty {
@@ -532,11 +600,31 @@ button:disabled {
   opacity: 0.45;
 }
 
-.composer-actions {
-  display: flex;
-  justify-content: flex-end;
+.preview-ch {
+  display: inline-flex;
   align-items: center;
-  gap: 0.75rem;
+  cursor: text;
+  touch-action: manipulation;
+}
+
+.preview-ch .pig-char {
+  pointer-events: none;
+}
+
+.preview-caret {
+  display: inline-block;
+  width: 2px;
+  height: 1.15em;
+  margin: 0 1px;
+  background: var(--accent-2);
+  border-radius: 1px;
+  animation: caret-blink 1s steps(1) infinite;
+  flex: 0 0 auto;
+  align-self: center;
+}
+
+@keyframes caret-blink {
+  50% { opacity: 0; }
 }
 
 /* —— Teclado Pigpen —— */
@@ -610,8 +698,16 @@ button:disabled {
   font-size: 0.85rem;
 }
 
+.pig-kb-actions .pig-kb-toggle {
+  flex: 1.35 1 0;
+  max-width: 4.2rem;
+  font-size: 0.68rem;
+  letter-spacing: 0.02em;
+  color: color-mix(in srgb, #e8ebe6 85%, transparent);
+}
+
 .pig-kb-actions .pig-kb-space {
-  flex: 3 1 0;
+  flex: 2.4 1 0;
   max-width: none;
   letter-spacing: 0.12em;
   text-transform: uppercase;
@@ -623,6 +719,26 @@ button:disabled {
   flex: 1.2 1 0;
   max-width: 4.5rem;
   font-size: 1rem;
+}
+
+.pig-kb-sym {
+  font-size: 0.95rem !important;
+}
+
+.pig-kb-face-row .pig-kb-face {
+  flex: 1 1 0;
+  max-width: none;
+  min-height: 2.7rem;
+  font-size: 0.72rem;
+  line-height: 1.15;
+  padding: 0.2rem 0.15rem;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.pig-keyboard[data-mode='faces'] .pig-kb-row {
+  gap: 0.22rem;
 }
 
 @media (max-width: 520px) {

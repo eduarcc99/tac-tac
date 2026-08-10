@@ -27,7 +27,10 @@
       <header class="topbar">
         <div>
           <h1>TAC<span>·</span>TAC</h1>
-          <div id="status">…</div>
+          <div class="status-row">
+            <div id="status">…</div>
+            <div id="online" class="online-count" title="Conectados en la sala">· 0</div>
+          </div>
         </div>
         <div class="controls">
           <button type="button" class="ghost" id="leaveBtn">salir</button>
@@ -39,13 +42,11 @@
       <form id="composer" class="composer">
         <div class="compose-row">
           <div id="preview" class="preview" role="textbox" aria-label="Mensaje"></div>
+          <button type="submit" id="sendBtn" class="send-btn" title="Enviar" aria-label="Enviar">↑</button>
           <button type="button" id="panicBtn" class="panic-btn" title="Pánico" aria-label="Botón de pánico">!</button>
         </div>
         <input type="hidden" id="text" value="" maxlength="2000" />
         <div id="keyboard" class="pig-keyboard" aria-label="Teclado"></div>
-        <div class="composer-actions">
-          <button type="submit" id="sendBtn">enviar</button>
-        </div>
       </form>
     </section>
   </main>

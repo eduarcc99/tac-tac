@@ -21,6 +21,7 @@ const els = {
   gateBackBtn: document.getElementById('gateBackBtn'),
   gateError: document.getElementById('gateError'),
   status: document.getElementById('status'),
+  online: document.getElementById('online'),
   thread: document.getElementById('thread'),
   composer: document.getElementById('composer'),
   text: document.getElementById('text'),
@@ -34,8 +35,49 @@ const els = {
 let passphrase = '';
 let ws = null;
 let allowReconnect = true;
+let reconnectTimer = null;
+let connGen = 0;
+/** ids ya vistos o en proceso (evita duplicados por race al descifrar) */
+const seenIds = new Set();
 /** @type {Map<string, { plaintext: string, expiresAt: number, el: HTMLElement }>} */
 const localMsgs = new Map();
+
+const SENDER_KEY = 'tacTacSender';
+/** Id de sesión (va cifrado dentro del mensaje; el servidor no lo ve) */
+function getSenderId() {
+  try {
+    let id = sessionStorage.getItem(SENDER_KEY);
+    if (!id) {
+      id = crypto.randomUUID().slice(0, 8);
+      sessionStorage.setItem(SENDER_KEY, id);
+    }
+    return id;
+  } catch {
+    return 'anon';
+  }
+}
+
+/** Tinta sutil 0–5 a partir del id */
+function inkIndex(senderId) {
+  let h = 0;
+  const s = String(senderId || '');
+  for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) >>> 0;
+  return h % 6;
+}
+
+function packPayload(text) {
+  return JSON.stringify({ b: text, s: getSenderId() });
+}
+
+function unpackPayload(raw) {
+  try {
+    const o = JSON.parse(raw);
+    if (o && typeof o.b === 'string') {
+      return { text: o.b, sender: typeof o.s === 'string' ? o.s : '' };
+    }
+  } catch { /* mensaje antiguo: texto plano */ }
+  return { text: raw, sender: '' };
+}
 
 function redirectFake() {
   window.location.replace(FAKE_URL);
@@ -59,14 +101,38 @@ function showGate() {
 function wipeLocalChat() {
   for (const { el } of localMsgs.values()) el.remove();
   localMsgs.clear();
+  seenIds.clear();
   els.thread.innerHTML = '';
-  els.text.value = '';
-  updatePreview();
+  setText('', 0);
   passphrase = '';
   try {
     sessionStorage.removeItem(PASS_KEY);
     sessionStorage.removeItem('tacTacSesion');
   } catch { /* ignore */ }
+}
+
+function clearReconnectTimer() {
+  if (reconnectTimer != null) {
+    clearTimeout(reconnectTimer);
+    reconnectTimer = null;
+  }
+}
+
+/** Cierra el socket actual sin disparar reintentos basura */
+function disconnect({ silent = false } = {}) {
+  clearReconnectTimer();
+  connGen += 1;
+  const sock = ws;
+  ws = null;
+  if (!sock) return;
+  try {
+    sock.onopen = null;
+    sock.onclose = null;
+    sock.onerror = null;
+    sock.onmessage = null;
+    sock.close();
+  } catch { /* ignore */ }
+  if (!silent) setStatus('Desconectado', 'warn');
 }
 
 function panicExit() {
@@ -78,11 +144,7 @@ function panicExit() {
   } catch { /* ignore */ }
 
   wipeLocalChat();
-
-  try {
-    ws?.close();
-  } catch { /* ignore */ }
-  ws = null;
+  disconnect({ silent: true });
 
   window.open('', '_self');
   window.close();
@@ -113,6 +175,16 @@ function setStatus(text, kind = '') {
   els.status.dataset.kind = kind;
 }
 
+function setOnline(n) {
+  if (!els.online) return;
+  const count = Number.isFinite(n) ? n : 0;
+  els.online.textContent = count === 1
+    ? '1 en línea'
+    : `${count} en línea`;
+  els.online.dataset.count = String(count);
+  els.online.dataset.alone = count <= 1 ? '1' : '0';
+}
+
 function wsUrl() {
   const proto = location.protocol === 'https:' ? 'wss' : 'ws';
   return `${proto}://${location.host}/ws`;
@@ -120,50 +192,102 @@ function wsUrl() {
 
 function connect() {
   if (!allowReconnect) return;
-  ws = new WebSocket(wsUrl());
+
+  // Una sola conexión viva: cierra zombies de reconexiones anteriores
+  clearReconnectTimer();
+  if (ws) {
+    const old = ws;
+    ws = null;
+    try {
+      old.onopen = null;
+      old.onclose = null;
+      old.onerror = null;
+      old.onmessage = null;
+      old.close();
+    } catch { /* ignore */ }
+  }
+
+  const gen = ++connGen;
+  const sock = new WebSocket(wsUrl());
+  ws = sock;
   setStatus('Conectando…');
 
-  ws.addEventListener('open', () => setStatus('En línea', 'ok'));
-  ws.addEventListener('close', () => {
+  sock.addEventListener('open', () => {
+    if (gen !== connGen || ws !== sock) return;
+    setStatus('En línea', 'ok');
+  });
+
+  sock.addEventListener('close', () => {
+    if (gen !== connGen) return;
+    if (ws === sock) ws = null;
+    setOnline(0);
     if (!allowReconnect) return;
     setStatus('Desconectado — reintentando…', 'warn');
-    setTimeout(connect, 1500);
+    clearReconnectTimer();
+    reconnectTimer = setTimeout(() => {
+      reconnectTimer = null;
+      if (allowReconnect && gen === connGen) connect();
+    }, 1500);
   });
-  ws.addEventListener('error', () => ws?.close());
 
-  ws.addEventListener('message', async (ev) => {
+  sock.addEventListener('error', () => {
+    if (gen !== connGen || ws !== sock) return;
+    try { sock.close(); } catch { /* ignore */ }
+  });
+
+  sock.addEventListener('message', async (ev) => {
+    if (gen !== connGen || ws !== sock) return;
+
     let data;
     try {
       data = JSON.parse(ev.data);
     } catch {
       return;
     }
+    if (data.type === 'presence') {
+      setOnline(data.online);
+      return;
+    }
     if (data.type === 'panic') {
       wipeLocalChat();
       allowReconnect = false;
-      try { ws?.close(); } catch { /* ignore */ }
+      disconnect({ silent: true });
       window.location.replace(FAKE_URL);
       return;
     }
-    if (data.type !== 'msg') return;
-    if (localMsgs.has(data.id)) return;
+    if (data.type !== 'msg' || typeof data.id !== 'string') return;
+
+    // Marcar YA (antes del await) para no montar 2–3 veces el mismo id
+    if (seenIds.has(data.id) || localMsgs.has(data.id)) return;
+    seenIds.add(data.id);
 
     let plaintext = '';
+    let sender = '';
     let ok = true;
     try {
-      plaintext = await decryptText(data.ciphertext, passphrase);
+      const raw = await decryptText(data.ciphertext, passphrase);
+      const unpacked = unpackPayload(raw);
+      plaintext = unpacked.text;
+      sender = unpacked.sender;
     } catch {
       plaintext = '⟨?⟩';
       ok = false;
     }
-    mountMessage(data.id, plaintext, data.expiresAt, ok);
+    if (gen !== connGen) return;
+    if (localMsgs.has(data.id)) return;
+    mountMessage(data.id, plaintext, data.expiresAt, ok, sender);
   });
 }
 
-function mountMessage(id, plaintext, expiresAt, ok) {
+function mountMessage(id, plaintext, expiresAt, ok, sender = '') {
   const el = document.createElement('article');
-  el.className = 'bubble' + (ok ? '' : ' bubble-bad');
+  const mine = ok && sender && sender === getSenderId();
+  el.className = 'bubble'
+    + (ok ? '' : ' bubble-bad')
+    + (mine ? ' bubble-mine' : '')
+    + (ok && sender ? ` bubble-ink-${inkIndex(sender)}` : '');
   el.dataset.id = id;
+  if (sender) el.dataset.sender = sender;
 
   const body = document.createElement('div');
   body.className = 'bubble-body';
@@ -201,26 +325,78 @@ function removeMessage(id) {
   localMsgs.delete(id);
 }
 
+/** Cursor: índice en el texto (0 = inicio) */
+let caret = 0;
+
+function getText() {
+  return els.text.value;
+}
+
+function setText(next, nextCaret) {
+  els.text.value = next;
+  caret = Math.max(0, Math.min(nextCaret, next.length));
+  updatePreview();
+}
+
 function updatePreview() {
-  const v = els.text.value;
+  const v = getText();
+  els.preview.replaceChildren();
+
   if (!v) {
-    els.preview.innerHTML = '<span class="preview-empty">·</span>';
     els.preview.classList.add('is-empty');
+    const empty = document.createElement('span');
+    empty.className = 'preview-empty';
+    empty.textContent = '·';
+    els.preview.appendChild(empty);
+    els.preview.appendChild(makeCaretEl());
     return;
   }
+
   els.preview.classList.remove('is-empty');
-  els.preview.innerHTML = toPigpenHTML(v);
+  const chars = [...v];
+  for (let i = 0; i <= chars.length; i++) {
+    if (i === caret) els.preview.appendChild(makeCaretEl());
+    if (i < chars.length) {
+      const ch = chars[i];
+      const span = document.createElement('span');
+      span.className = 'preview-ch';
+      span.dataset.index = String(i);
+      if (ch === ' ') {
+        span.classList.add('pig-space');
+      } else {
+        const html = toPigpenHTML(ch);
+        span.innerHTML = html;
+      }
+      span.addEventListener('pointerdown', (e) => {
+        e.preventDefault();
+        // toque en mitad izquierda → antes; derecha → después
+        const rect = span.getBoundingClientRect();
+        const mid = rect.left + rect.width / 2;
+        caret = e.clientX < mid ? i : i + 1;
+        updatePreview();
+      });
+      els.preview.appendChild(span);
+    }
+  }
+}
+
+function makeCaretEl() {
+  const c = document.createElement('span');
+  c.className = 'preview-caret';
+  c.setAttribute('aria-hidden', 'true');
+  return c;
 }
 
 function insertChar(ch) {
-  if (els.text.value.length >= MAX_LEN) return;
-  els.text.value += ch;
-  updatePreview();
+  const v = getText();
+  if (!ch || v.length + ch.length > MAX_LEN) return;
+  setText(v.slice(0, caret) + ch + v.slice(caret), caret + ch.length);
 }
 
 function backspace() {
-  els.text.value = els.text.value.slice(0, -1);
-  updatePreview();
+  const v = getText();
+  if (caret <= 0) return;
+  setText(v.slice(0, caret - 1) + v.slice(caret), caret - 1);
 }
 
 function setupKeyboard() {
@@ -229,14 +405,57 @@ function setupKeyboard() {
     onBackspace: backspace,
   });
 
+  els.preview.addEventListener('pointerdown', (e) => {
+    if (e.target.closest('.preview-ch')) return;
+    // tap al final del preview
+    if (!getText()) {
+      caret = 0;
+      updatePreview();
+      return;
+    }
+    caret = getText().length;
+    updatePreview();
+  });
+
   window.addEventListener('keydown', (e) => {
     if (els.app.hidden) return;
     if (e.target === els.passInput) return;
     if (e.ctrlKey || e.metaKey || e.altKey) return;
 
+    if (e.key === 'ArrowLeft') {
+      e.preventDefault();
+      caret = Math.max(0, caret - 1);
+      updatePreview();
+      return;
+    }
+    if (e.key === 'ArrowRight') {
+      e.preventDefault();
+      caret = Math.min(getText().length, caret + 1);
+      updatePreview();
+      return;
+    }
+    if (e.key === 'Home') {
+      e.preventDefault();
+      caret = 0;
+      updatePreview();
+      return;
+    }
+    if (e.key === 'End') {
+      e.preventDefault();
+      caret = getText().length;
+      updatePreview();
+      return;
+    }
     if (e.key === 'Backspace') {
       e.preventDefault();
       backspace();
+      return;
+    }
+    if (e.key === 'Delete') {
+      e.preventDefault();
+      const v = getText();
+      if (caret >= v.length) return;
+      setText(v.slice(0, caret) + v.slice(caret + 1), caret);
       return;
     }
     if (e.key === 'Enter' && !e.shiftKey) {
@@ -249,29 +468,39 @@ function setupKeyboard() {
       insertChar(' ');
       return;
     }
-    if (e.key.length === 1 && /[a-z0-9]/i.test(e.key)) {
-      const mapped = mapPhysicalKey(e.key);
-      if (!mapped) return;
-      e.preventDefault();
-      insertChar(mapped);
+    if (e.key.length === 1) {
+      if (/[a-z0-9]/i.test(e.key)) {
+        const mapped = mapPhysicalKey(e.key);
+        if (!mapped) return;
+        e.preventDefault();
+        insertChar(mapped);
+      } else if (/[?!)(%.,;:'"@#$&*+=_\-|\\~<>{}[\]]/.test(e.key)) {
+        e.preventDefault();
+        insertChar(e.key);
+      }
     }
   });
 }
 
+let sending = false;
+
 async function sendMessage(ev) {
   ev.preventDefault();
-  const text = els.text.value.trim();
+  if (sending) return;
+  const text = getText().trim();
   if (!text || !ws || ws.readyState !== WebSocket.OPEN) return;
 
+  sending = true;
   els.sendBtn.disabled = true;
   try {
-    const ciphertext = await encryptText(text, passphrase);
+    const ciphertext = await encryptText(packPayload(text), passphrase);
+    if (!ws || ws.readyState !== WebSocket.OPEN) return;
     ws.send(JSON.stringify({ type: 'msg', ciphertext }));
-    els.text.value = '';
-    updatePreview();
+    setText('', 0);
   } catch {
     setStatus('Error al cifrar', 'warn');
   } finally {
+    sending = false;
     els.sendBtn.disabled = false;
   }
 }
@@ -289,6 +518,7 @@ function unlock() {
 
   els.gate.hidden = true;
   els.app.hidden = false;
+  allowReconnect = true;
   connect();
 }
 
@@ -331,9 +561,8 @@ function init() {
 
   els.leaveBtn.addEventListener('click', () => {
     allowReconnect = false;
-    try { ws?.close(); } catch { /* ignore */ }
+    disconnect({ silent: true });
     wipeLocalChat();
-    allowReconnect = true;
     showCalc();
     mountCalculator(els.calcCover, { onUnlock: () => showGate() });
   });

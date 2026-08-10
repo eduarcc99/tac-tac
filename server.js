@@ -53,10 +53,28 @@ function broadcast(raw) {
   }
 }
 
+function onlineCount() {
+  let n = 0;
+  for (const client of wss.clients) {
+    if (client.readyState === 1) n += 1;
+  }
+  return n;
+}
+
+function broadcastPresence() {
+  broadcast(JSON.stringify({ type: 'presence', online: onlineCount() }));
+}
+
 setInterval(pruneExpired, 15_000);
 
 wss.on('connection', (ws) => {
   pruneExpired();
+  let lastCipher = '';
+  let lastAt = 0;
+
+  // Contador al unirse (incluye a este socket)
+  setImmediate(broadcastPresence);
+
   for (const msg of messages) {
     ws.send(JSON.stringify({
       type: 'msg',
@@ -66,6 +84,10 @@ wss.on('connection', (ws) => {
       expiresAt: msg.expiresAt,
     }));
   }
+
+  ws.on('close', () => {
+    setImmediate(broadcastPresence);
+  });
 
   ws.on('message', (buf) => {
     let parsed;
@@ -84,8 +106,13 @@ wss.on('connection', (ws) => {
     if (parsed?.type !== 'msg' || typeof parsed.ciphertext !== 'string') return;
     if (parsed.ciphertext.length === 0 || parsed.ciphertext.length > MAX_PAYLOAD) return;
 
-    pruneExpired();
     const now = Date.now();
+    // Evita doble envío accidentado del mismo cliente (< 1.2s)
+    if (parsed.ciphertext === lastCipher && now - lastAt < 1200) return;
+    lastCipher = parsed.ciphertext;
+    lastAt = now;
+
+    pruneExpired();
     const msg = {
       id: crypto.randomUUID(),
       ciphertext: parsed.ciphertext,
